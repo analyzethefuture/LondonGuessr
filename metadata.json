@@ -1,0 +1,6 @@
+{
+  "name": "LondonGuessr: The Forest City Mystery Map",
+  "description": "A playful geography and mystery-clue guessing game set in London, Ontario, Canada.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,2189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>LondonGuessr: The Forest City Mystery Map</title>
+    <meta name="description" content="A playful geography and mystery-clue guessing game set in London, Ontario, Canada." />
+    <meta property="og:title" content="LondonGuessr: The Forest City Mystery Map" />
+    <meta property="og:description" content="A playful geography and mystery-clue guessing game set in London, Ontario, Canada." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Fonts: Fraunces (Display), Plus Jakarta Sans (UI), JetBrains Mono (Telemetry/Scores) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Leaflet.js v1.9.4 -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+
+    <style>
+      :root {
+        --bg-canvas: #0b1411;
+        --bg-panel: rgba(12, 22, 18, 0.94);
+        --bg-elevated: #142620;
+        --bg-subtle: rgba(255, 255, 255, 0.04);
+        --border-hairline: rgba(167, 243, 208, 0.14);
+        --border-strong: rgba(52, 211, 153, 0.34);
+        --text-primary: #f2f6f4;
+        --text-secondary: #a3b8ae;
+        --text-muted: #6f877b;
+        --accent-emerald: #10b981;
+        --accent-emerald-bright: #34d399;
+        --accent-emerald-hover: #059669;
+        --accent-amber: #f59e0b;
+        --accent-rose: #f43f5e;
+        --shadow-panel: 0 20px 44px rgba(3, 9, 7, 0.55), 0 2px 10px rgba(0, 0, 0, 0.35);
+        --font-display: 'Fraunces', Georgia, serif;
+        --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+        --ease-out-quint: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.5;
+      }
+
+      button {
+        font-family: inherit;
+        cursor: pointer;
+        border: none;
+        background: none;
+        color: inherit;
+      }
+
+      button:focus-visible {
+        outline: 2px solid var(--accent-emerald-bright);
+        outline-offset: 2px;
+      }
+
+      /* Fullscreen Leaflet Map */
+      #map {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        background-color: #dbe4de;
+        background-image:
+          linear-gradient(to right, rgba(16, 56, 42, 0.05) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(16, 56, 42, 0.05) 1px, transparent 1px);
+        background-size: 48px 48px;
+      }
+
+      body[data-state='playing'] #map .leaflet-container {
+        cursor: crosshair;
+      }
+
+      .leaflet-control-attribution {
+        background: rgba(12, 22, 18, 0.78) !important;
+        color: var(--text-secondary) !important;
+        font-size: 10px !important;
+        padding: 2px 6px !important;
+      }
+
+      .leaflet-control-attribution a {
+        color: var(--accent-emerald-bright) !important;
+      }
+
+      .leaflet-top.leaflet-right {
+        top: 84px;
+        right: 16px;
+      }
+
+      .leaflet-control-zoom {
+        border: 1px solid var(--border-hairline) !important;
+        box-shadow: var(--shadow-panel) !important;
+        border-radius: 10px !important;
+        overflow: hidden;
+      }
+
+      .leaflet-control-zoom a {
+        background: var(--bg-panel) !important;
+        color: var(--text-primary) !important;
+        border-bottom: 1px solid var(--border-hairline) !important;
+        width: 36px !important;
+        height: 36px !important;
+        line-height: 36px !important;
+        font-size: 16px !important;
+      }
+
+      .leaflet-control-zoom a:hover {
+        background: var(--bg-elevated) !important;
+        color: var(--accent-emerald-bright) !important;
+      }
+
+      /* Custom Map Pins */
+      .lg-pin-wrapper {
+        background: transparent;
+        border: none;
+      }
+
+      .lg-guess-pin {
+        width: 34px;
+        height: 42px;
+        transform-origin: 50% 100%;
+        animation: pinDrop 220ms var(--ease-out-quint) forwards;
+        filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+      }
+
+      .lg-target-pin {
+        width: 38px;
+        height: 46px;
+        transform-origin: 50% 100%;
+        animation: pinDrop 260ms var(--ease-out-quint) forwards;
+        filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.5));
+      }
+
+      @keyframes pinDrop {
+        0% {
+          opacity: 0;
+          transform: translateY(-14px) scale(0.8);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      /* Top HUD Bar */
+      #hud-bar {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        right: 16px;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        pointer-events: none;
+        transition: opacity 200ms ease, transform 200ms var(--ease-out-quint);
+      }
+
+      body[data-state='title'] #hud-bar,
+      body[data-state='gameover'] #hud-bar {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(-10px);
+      }
+
+      .hud-island {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: var(--bg-panel);
+        border: 1px solid var(--border-hairline);
+        border-radius: 12px;
+        padding: 10px 16px;
+        box-shadow: var(--shadow-panel);
+      }
+
+      .brand-lockup {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        white-space: nowrap;
+      }
+
+      .brand-name {
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: 1.05rem;
+        letter-spacing: -0.01em;
+        color: var(--text-primary);
+      }
+
+      .hud-stats {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: var(--bg-panel);
+        border: 1px solid var(--border-hairline);
+        border-radius: 12px;
+        padding: 8px 16px;
+        box-shadow: var(--shadow-panel);
+      }
+
+      .hud-stat {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        line-height: 1.2;
+      }
+
+      .hud-stat-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .hud-stat-value {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .hud-stat-value.accent {
+        color: var(--accent-emerald-bright);
+      }
+
+      .hud-divider {
+        width: 1px;
+        height: 26px;
+        background: var(--border-hairline);
+      }
+
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        color: var(--text-secondary);
+        background: var(--bg-subtle);
+        border: 1px solid transparent;
+        transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+      }
+
+      .icon-btn:hover {
+        background: var(--bg-elevated);
+        color: var(--text-primary);
+        border-color: var(--border-hairline);
+      }
+
+      /* Mystery Control Card (Left floating panel on desktop, bottom sheet on mobile) */
+      #game-panel {
+        position: fixed;
+        top: 84px;
+        left: 16px;
+        width: 392px;
+        max-width: calc(100vw - 32px);
+        max-height: calc(100dvh - 104px);
+        z-index: 20;
+        background: var(--bg-panel);
+        border: 1px solid var(--border-hairline);
+        border-radius: 14px;
+        box-shadow: var(--shadow-panel);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        transition: opacity 220ms ease, transform 240ms var(--ease-out-quint);
+      }
+
+      body[data-state='title'] #game-panel,
+      body[data-state='gameover'] #game-panel {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(12px);
+      }
+
+      .panel-scroll {
+        padding: 20px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .panel-header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .kicker-meta {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .kicker-sep {
+        color: var(--text-muted);
+      }
+
+      .mobile-collapse-btn {
+        display: none;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent-emerald-bright);
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba(16, 185, 129, 0.1);
+        min-height: 36px;
+        white-space: nowrap;
+      }
+
+      .panel-title {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 1.45rem;
+        line-height: 1.2;
+        font-weight: 700;
+        color: var(--text-primary);
+        text-wrap: balance;
+      }
+
+      /* Clues List */
+      .clues-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .clue-item {
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-hairline);
+        transition: opacity 200ms ease, transform 200ms var(--ease-out-quint), border-color 200ms ease;
+      }
+
+      .clue-item.locked {
+        background: rgba(20, 38, 32, 0.45);
+        border-style: dashed;
+        border-color: rgba(167, 243, 208, 0.12);
+        color: var(--text-muted);
+      }
+
+      .clue-item.revealed {
+        animation: clueReveal 240ms var(--ease-out-quint);
+      }
+
+      @keyframes clueReveal {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .clue-label {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--accent-emerald-bright);
+        margin-bottom: 4px;
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .clue-item.locked .clue-label {
+        color: var(--text-muted);
+      }
+
+      .clue-text {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--text-primary);
+      }
+
+      .clue-item.locked .clue-text {
+        color: var(--text-muted);
+        font-size: 13px;
+      }
+
+      /* Buttons */
+      .btn-primary {
+        width: 100%;
+        min-height: 44px;
+        padding: 11px 18px;
+        border-radius: 10px;
+        background: var(--accent-emerald);
+        color: #04120c;
+        font-weight: 700;
+        font-size: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
+        white-space: nowrap;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-emerald-bright);
+      }
+
+      .btn-primary:active:not(:disabled) {
+        transform: scale(0.985);
+      }
+
+      .btn-primary:disabled {
+        background: rgba(16, 185, 129, 0.16);
+        color: var(--text-muted);
+        cursor: not-allowed;
+      }
+
+      .btn-secondary {
+        width: 100%;
+        min-height: 42px;
+        padding: 9px 16px;
+        border-radius: 10px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-strong);
+        color: var(--text-primary);
+        font-weight: 600;
+        font-size: 13px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+        white-space: nowrap;
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: rgba(52, 211, 153, 0.12);
+        border-color: var(--accent-emerald-bright);
+      }
+
+      .btn-secondary:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .action-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .pin-hint {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .pin-hint strong {
+        color: var(--accent-emerald-bright);
+        font-weight: 600;
+      }
+
+      /* Result View */
+      .result-score-banner {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding: 14px 16px;
+        border-radius: 10px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-hairline);
+      }
+
+      .result-score-banner.bullseye {
+        border-color: rgba(245, 158, 11, 0.55);
+        background: rgba(245, 158, 11, 0.09);
+      }
+
+      .result-tier {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--accent-emerald-bright);
+      }
+
+      .result-score-banner.bullseye .result-tier {
+        color: var(--accent-amber);
+      }
+
+      .result-distance {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      .result-points {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 1.5rem;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .fact-box {
+        font-size: 13.5px;
+        line-height: 1.55;
+        color: var(--text-secondary);
+        margin: 0;
+        padding-top: 12px;
+        border-top: 1px solid var(--border-hairline);
+      }
+
+      .fact-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-muted);
+        margin-bottom: 4px;
+      }
+
+      .basemap-toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 4px;
+      }
+
+      .segmented-toggle {
+        display: inline-flex;
+        background: var(--bg-canvas);
+        border: 1px solid var(--border-hairline);
+        border-radius: 8px;
+        padding: 3px;
+        gap: 2px;
+      }
+
+      .segmented-toggle button {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 5px 10px;
+        border-radius: 6px;
+        color: var(--text-secondary);
+        transition: background-color 150ms ease, color 150ms ease;
+        white-space: nowrap;
+      }
+
+      .segmented-toggle button.active {
+        background: var(--bg-elevated);
+        color: var(--accent-emerald-bright);
+      }
+
+      /* Fullscreen Overlays (Title & Game Over) */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: radial-gradient(circle at center, rgba(11, 20, 17, 0.55) 0%, rgba(7, 13, 11, 0.82) 100%);
+        transition: opacity 240ms ease, visibility 240ms ease;
+      }
+
+      .modal-backdrop.hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      .modal-card {
+        width: 100%;
+        max-width: 500px;
+        max-height: calc(100dvh - 40px);
+        overflow-y: auto;
+        background: var(--bg-panel);
+        border: 1px solid var(--border-hairline);
+        border-radius: 16px;
+        padding: 28px;
+        box-shadow: var(--shadow-panel);
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .title-hero {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+      }
+
+      .title-headline {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: clamp(1.9rem, 4vw, 2.4rem);
+        line-height: 1.1;
+        font-weight: 700;
+        color: var(--text-primary);
+        text-wrap: balance;
+      }
+
+      .title-subtitle {
+        margin: 0;
+        font-size: 15px;
+        color: var(--text-secondary);
+      }
+
+      .rules-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        border-top: 1px solid var(--border-hairline);
+        border-bottom: 1px solid var(--border-hairline);
+        padding: 16px 0;
+      }
+
+      .rules-list li {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 14px;
+        color: var(--text-secondary);
+      }
+
+      .rule-num {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent-emerald-bright);
+        flex-shrink: 0;
+      }
+
+      .title-footer-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      .title-best-score {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        color: var(--accent-amber);
+        font-weight: 600;
+      }
+
+      /* Game Over Summary */
+      .rank-header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .rank-emblem {
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-strong);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .rank-title {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 1.55rem;
+        line-height: 1.15;
+        color: var(--text-primary);
+      }
+
+      .rank-subtitle {
+        margin: 4px 0 0;
+        font-size: 13.5px;
+        color: var(--text-secondary);
+      }
+
+      .summary-score-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      .summary-stat-box {
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-hairline);
+      }
+
+      .summary-stat-label {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-muted);
+      }
+
+      .summary-stat-val {
+        margin-top: 4px;
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 1.35rem;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .summary-stat-val.gold {
+        color: var(--accent-amber);
+      }
+
+      .breakdown-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .breakdown-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: var(--bg-subtle);
+        font-size: 13px;
+      }
+
+      .breakdown-name {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-primary);
+        font-weight: 500;
+        min-width: 0;
+      }
+
+      .breakdown-name span.truncate {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .breakdown-metrics {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: var(--text-secondary);
+        flex-shrink: 0;
+      }
+
+      .breakdown-pts {
+        color: var(--accent-emerald-bright);
+        font-weight: 600;
+      }
+
+      .modal-actions-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      /* Tile / CDN Fallback Notice */
+      #map-notice {
+        position: fixed;
+        bottom: 16px;
+        right: 16px;
+        z-index: 25;
+        background: var(--bg-panel);
+        border: 1px solid var(--border-hairline);
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        box-shadow: var(--shadow-panel);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: 320px;
+      }
+
+      #map-notice.hidden {
+        display: none;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      /* Mobile Responsive Layout */
+      @media (max-width: 768px) {
+        #hud-bar {
+          top: 10px;
+          left: 10px;
+          right: 10px;
+          gap: 8px;
+        }
+
+        .hud-island {
+          padding: 8px 12px;
+          gap: 8px;
+        }
+
+        .brand-name {
+          display: none;
+        }
+
+        .hud-stats {
+          padding: 6px 12px;
+          gap: 10px;
+          flex: 1;
+          justify-content: space-between;
+        }
+
+        .hud-stat-value {
+          font-size: 0.9rem;
+        }
+
+        .leaflet-top.leaflet-right {
+          top: 66px;
+          right: 10px;
+        }
+
+        #game-panel {
+          top: auto;
+          bottom: 10px;
+          left: 10px;
+          right: 10px;
+          width: auto;
+          max-width: none;
+          max-height: 56dvh;
+        }
+
+        #game-panel.mobile-collapsed {
+          max-height: 58px;
+        }
+
+        #game-panel.mobile-collapsed .collapsible-body {
+          display: none;
+        }
+
+        .panel-scroll {
+          padding: 14px;
+          gap: 10px;
+        }
+
+        .clue-item {
+          padding: 9px 12px;
+        }
+
+        .clue-item.locked {
+          padding: 7px 12px;
+        }
+
+        .mobile-collapse-btn {
+          display: inline-flex;
+        }
+
+        .modal-card {
+          padding: 20px;
+        }
+
+        .modal-actions-row {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body data-state="title">
+    <!-- Fullscreen Interactive Map -->
+    <div id="map" role="application" aria-label="Interactive map of London, Ontario"></div>
+
+    <!-- Top HUD Strip -->
+    <header id="hud-bar" aria-label="Game status">
+      <div class="hud-island">
+        <div class="brand-lockup">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12 2C7.58 2 4 5.58 4 10c0 5.25 6.4 11.12 7.45 12.04a.82.82 0 0 0 1.1 0C13.6 21.12 20 15.25 20 10c0-4.42-3.58-8-8-8Z"
+              fill="#10B981"
+              fill-opacity="0.2"
+              stroke="#34D399"
+              stroke-width="1.75"
+            />
+            <path
+              d="M12 6.5c-1.8 1.5-2.6 3.3-2.6 4.8a2.6 2.6 0 0 0 5.2 0c0-1.5-.8-3.3-2.6-4.8Z"
+              fill="#34D399"
+            />
+          </svg>
+          <span class="brand-name">LondonGuessr</span>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="hud-stat">
+          <span class="hud-stat-label">Round</span>
+          <span class="hud-stat-value" id="hud-round">1/5</span>
+        </div>
+        <div class="hud-divider" aria-hidden="true"></div>
+        <div class="hud-stat">
+          <span class="hud-stat-label">Score</span>
+          <span class="hud-stat-value accent" id="hud-score">0</span>
+        </div>
+        <div class="hud-divider" aria-hidden="true"></div>
+        <div class="hud-stat">
+          <span class="hud-stat-label">Best</span>
+          <span class="hud-stat-value" id="hud-best">0</span>
+        </div>
+        <button
+          id="mute-btn"
+          class="icon-btn"
+          type="button"
+          aria-label="Mute sound effects"
+          title="Toggle sound effects"
+        >
+          <svg id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="icon-sound-off" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Floating Mystery Control Panel -->
+    <aside id="game-panel" aria-label="Mystery clue panel">
+      <div class="panel-scroll">
+        <!-- Playing State -->
+        <div id="playing-view">
+          <div class="panel-header-row">
+            <div class="kicker-meta" id="clue-meta">
+              <span id="meta-round">Round 1 of 5</span>
+              <span class="kicker-sep" aria-hidden="true">·</span>
+              <span id="meta-category">Landmark</span>
+            </div>
+            <button
+              id="mobile-toggle-btn"
+              class="mobile-collapse-btn"
+              type="button"
+              aria-expanded="true"
+            >
+              Hide Clues
+            </button>
+          </div>
+
+          <div class="collapsible-body" style="display: flex; flex-direction: column; gap: 14px; margin-top: 10px;">
+            <h2 class="panel-title">Where in London?</h2>
+
+            <div class="clues-list" id="clues-container">
+              <div class="clue-item" id="clue-card-1">
+                <div class="clue-label">
+                  <span>Clue 1</span>
+                  <span>Max 1,000 pts</span>
+                </div>
+                <p class="clue-text" id="clue-text-1"></p>
+              </div>
+              <div class="clue-item locked" id="clue-card-2">
+                <div class="clue-label">
+                  <span>Clue 2</span>
+                  <span>Cap 800 pts</span>
+                </div>
+                <p class="clue-text" id="clue-text-2">Locked — reveal for a clearer hint</p>
+              </div>
+              <div class="clue-item locked" id="clue-card-3">
+                <div class="clue-label">
+                  <span>Clue 3</span>
+                  <span>Cap 600 pts</span>
+                </div>
+                <p class="clue-text" id="clue-text-3">Locked — reveal for the sharpest hint</p>
+              </div>
+            </div>
+
+            <div class="action-stack">
+              <button id="reveal-clue-btn" class="btn-secondary" type="button">
+                Reveal Clue 2 (Max 800 pts)
+              </button>
+
+              <p class="pin-hint" id="pin-status-text">
+                <span>Click the map to place your guess pin.</span>
+              </p>
+
+              <button id="lock-guess-btn" class="btn-primary" type="button" disabled>
+                Lock In Guess
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Round Result State -->
+        <div id="result-view" class="hidden">
+          <div class="panel-header-row">
+            <div class="kicker-meta">
+              <span id="result-neighborhood">Downtown</span>
+              <span class="kicker-sep" aria-hidden="true">·</span>
+              <span id="result-category">Landmark</span>
+            </div>
+            <button
+              id="mobile-toggle-result-btn"
+              class="mobile-collapse-btn"
+              type="button"
+              aria-expanded="true"
+            >
+              Hide Card
+            </button>
+          </div>
+
+          <div class="collapsible-body" style="display: flex; flex-direction: column; gap: 14px; margin-top: 10px;">
+            <h2 class="panel-title" id="result-location-name">Victoria Park</h2>
+
+            <div class="result-score-banner" id="result-banner">
+              <div>
+                <div class="result-tier" id="result-tier-label">Close Call</div>
+                <div class="result-distance" id="result-distance-text">420 m away</div>
+              </div>
+              <div class="result-points" id="result-points-text">+920 pts</div>
+            </div>
+
+            <p class="fact-box">
+              <span class="fact-label">Forest City Note</span>
+              <span id="result-fact-text"></span>
+            </p>
+
+            <div class="basemap-toggle-row">
+              <span style="font-size: 12.5px; color: var(--text-secondary);">Map labels</span>
+              <div class="segmented-toggle" role="group" aria-label="Map label visibility">
+                <button id="toggle-labels-on" class="active" type="button">Labeled</button>
+                <button id="toggle-labels-off" type="button">Unlabeled</button>
+              </div>
+            </div>
+
+            <button id="next-round-btn" class="btn-primary" type="button">
+              Next Round
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Title Screen Overlay -->
+    <div id="title-screen" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="title-heading">
+      <div class="modal-card">
+        <div class="title-hero">
+          <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <rect width="48" height="48" rx="12" fill="#142620" stroke="#34D399" stroke-opacity="0.35" />
+            <path
+              d="M24 9C17.92 9 13 13.92 13 20c0 7.22 8.8 15.29 10.24 16.56a1.13 1.13 0 0 0 1.52 0C26.2 35.29 35 27.22 35 20c0-6.08-4.92-11-11-11Z"
+              fill="#10B981"
+              fill-opacity="0.22"
+              stroke="#34D399"
+              stroke-width="2"
+            />
+            <path
+              d="M24 14.5c-2.5 2.1-3.6 4.5-3.6 6.6a3.6 3.6 0 0 0 7.2 0c0-2.1-1.1-4.5-3.6-6.6Z"
+              fill="#34D399"
+            />
+            <path d="M12 39c4-1.5 8-1.5 12 0s8 1.5 12 0" stroke="#F59E0B" stroke-width="1.75" stroke-linecap="round" />
+          </svg>
+          <div>
+            <h1 class="title-headline" id="title-heading">LondonGuessr</h1>
+            <p class="title-subtitle">The Forest City Mystery Map · London, Ontario</p>
+          </div>
+        </div>
+
+        <ul class="rules-list">
+          <li>
+            <span class="rule-num">01</span>
+            <span>Read mystery clues for 5 iconic spots across the Forest City.</span>
+          </li>
+          <li>
+            <span class="rule-num">02</span>
+            <span>Pinpoint the location on the unlabeled map — extra clues lower your round cap.</span>
+          </li>
+          <li>
+            <span class="rule-num">03</span>
+            <span>Lock in your guess to reveal street labels and score up to 5,000 points.</span>
+          </li>
+        </ul>
+
+        <button id="start-game-btn" class="btn-primary" type="button" data-start="true">
+          Start Game
+        </button>
+
+        <div class="title-footer-row">
+          <span>Press Enter or Space to start</span>
+          <span id="title-best-wrap" class="hidden">
+            Best: <span class="title-best-score" id="title-best-score">0</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- End-of-Game Summary Modal -->
+    <div id="gameover-screen" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-heading">
+      <div class="modal-card">
+        <div class="rank-header">
+          <div class="rank-emblem" id="rank-emblem" aria-hidden="true"></div>
+          <div>
+            <h2 class="rank-title" id="gameover-heading">Forest City Legend</h2>
+            <p class="rank-subtitle" id="rank-subtitle">You know the Thames Valley inside and out.</p>
+          </div>
+        </div>
+
+        <div class="summary-score-grid">
+          <div class="summary-stat-box">
+            <div class="summary-stat-label">Final Score</div>
+            <div class="summary-stat-val" id="final-score-val">0 / 5,000</div>
+          </div>
+          <div class="summary-stat-box">
+            <div class="summary-stat-label" id="final-best-label">Personal Best</div>
+            <div class="summary-stat-val gold" id="final-best-val">0</div>
+          </div>
+        </div>
+
+        <div class="breakdown-list" id="summary-breakdown"></div>
+
+        <textarea
+          id="share-fallback-box"
+          class="hidden"
+          readonly
+          rows="7"
+          aria-label="Shareable results text"
+          style="width: 100%; background: var(--bg-canvas); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; resize: none;"
+        ></textarea>
+
+        <div class="modal-actions-row">
+          <button id="share-results-btn" class="btn-secondary" type="button">
+            Copy Shareable Results
+          </button>
+          <button id="play-again-btn" class="btn-primary" type="button" data-start="true">
+            Play Again
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Map Fallback / Notice -->
+    <div id="map-notice" class="hidden" role="status">
+      <span id="map-notice-text">Map tiles are loading slowly — vector grid remains interactive.</span>
+      <button id="dismiss-notice-btn" type="button" style="color: var(--accent-emerald-bright); font-weight: 600;">
+        Dismiss
+      </button>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        // -------------------------------------------------------------------
+        // Curated London, Ontario Locations Dataset
+        // -------------------------------------------------------------------
+        const LOCATIONS = [
+          {
+            id: 'victoria-park',
+            name: 'Victoria Park',
+            neighborhood: 'Downtown / Woodfield',
+            category: 'Park & Civic Square',
+            coords: [42.9882, -81.2494],
+            clues: [
+              'An 18-acre urban green heart lined with mature maples and historic monuments near the city core.',
+              'Every summer it hosts Sunfest and Home County, and in winter its trees glow during the Lighting of the Lights.',
+              'Bounded by Dufferin Avenue, Clarence Street, Central Avenue, and Wellington Street.'
+            ],
+            fact: 'Originally a 19th-century British military garrison ground, Victoria Park became a public park in 1874 and now anchors London’s biggest summer festivals.'
+          },
+          {
+            id: 'springbank-park',
+            name: 'Springbank Park',
+            neighborhood: 'Byron / Springbank',
+            category: 'Riverfront Parkland',
+            coords: [42.9522, -81.3095],
+            clues: [
+              'London’s largest park stretches for kilometres along the winding south bank of the Thames River.',
+              'Paved multi-use trails wind past old stone pumphouse heritage ruins and wide riverside picnic meadows.',
+              'Sits west of Wonderland Road South along Springbank Drive, just east of Boler Road.'
+            ],
+            fact: 'Opened in 1878 around the city’s original freshwater pumphouse, Springbank Park spans more than 300 acres along the Thames Valley Parkway.'
+          },
+          {
+            id: 'western-uc-hill',
+            name: 'University College Hill',
+            neighborhood: 'Western University Campus',
+            category: 'Historic Campus',
+            coords: [43.0096, -81.2737],
+            clues: [
+              'A limestone Gothic-Revival tower crowns a grassy hillside overlooking the North Thames bend.',
+              'Students climb the sweeping front lawn beneath Middlesex Memorial Tower each autumn.',
+              'Located just east of Western Road between Sarnia Road and Windermere Road.'
+            ],
+            fact: 'Completed in 1924, University College and its Middlesex Memorial Tower were built with Credit Valley sandstone and Indiana limestone.'
+          },
+          {
+            id: 'fanshawe-conservation',
+            name: 'Fanshawe Conservation Area',
+            neighborhood: 'Northeast London',
+            category: 'Conservation & Reservoir',
+            coords: [43.0478, -81.1869],
+            clues: [
+              'A sprawling woodland and lakefront recreation area built around an engineered flood-control dam.',
+              'Mountain bikers and hikers circle a 20-kilometre loop around a long reservoir on the North Thames.',
+              'Situated in northeast London off Clarke Road north of Cheapside Street and Kilally Road.'
+            ],
+            fact: 'Fanshawe Dam was completed in 1953 by the Upper Thames River Conservation Authority to protect downtown London after the devastating 1937 flood.'
+          },
+          {
+            id: 'covent-garden-market',
+            name: 'Covent Garden Market',
+            neighborhood: 'Downtown Core',
+            category: 'Public Market',
+            coords: [42.9825, -81.2512],
+            clues: [
+              'An indoor-outdoor culinary hub whose glass-fronted hall and public plaza buzz on Saturday mornings.',
+              'In winter its outdoor square transforms into a public skating rink framed by heritage brick storefronts.',
+              'Stands on the corner of King Street and Talbot Street in the heart of downtown.'
+            ],
+            fact: 'London’s market square has operated on this downtown site since 1835, making it one of Ontario’s oldest continuous public markets.'
+          },
+          {
+            id: 'canada-life-place',
+            name: 'Canada Life Place',
+            neighborhood: 'Downtown Core',
+            category: 'Arena & Entertainment',
+            coords: [42.9818, -81.2528],
+            clues: [
+              'A 9,000-seat downtown arena draped in green-and-gold hockey banners and concert marquees.',
+              'Home ice for the OHL London Knights, sitting immediately west of the downtown market square.',
+              'Occupies the block bounded by Dundas Street, Ridout Street North, King Street, and Talbot Street.'
+            ],
+            fact: 'Opened in 2002 as the John Labatt Centre and long known as Budweiser Gardens, the venue was constructed around the preserved facade of the historic Talbot Inn.'
+          },
+          {
+            id: 'storybook-gardens',
+            name: 'Storybook Gardens',
+            neighborhood: 'West London',
+            category: 'Family Attraction',
+            coords: [42.9535, -81.3186],
+            clues: [
+              'A whimsical walled attraction tucked inside riverside parkland where nursery-rhyme castles await.',
+              'A 250-metre winter skating trail weaves beneath illuminated trees beside a beloved wooden pirate ship.',
+              'Nestled at the western end of Springbank Park just north of Commissioners Road West.'
+            ],
+            fact: 'Storybook Gardens first opened in 1958 and was designed around beloved fairy tales, complete with Old King Cole’s castle and Slippery the Sea Lion’s famous 1958 escape.'
+          },
+          {
+            id: 'western-fair-oev',
+            name: 'Western Fair District',
+            neighborhood: 'Old East Village',
+            category: 'Fairgrounds & Market',
+            coords: [42.9904, -81.2248],
+            clues: [
+              'Historic exhibition halls, a harness racetrack, and an artisan weekend market anchor this east-end hub.',
+              'A vibrant creative corridor along Dundas Street meets the bustling Agriplex and Sports Centre.',
+              'Located east of Adelaide Street North between Dundas Street and King Street.'
+            ],
+            fact: 'The Western Fair Association dates back to 1868, and its grounds have anchored Old East Village’s annual September exhibition for over a century.'
+          },
+          {
+            id: 'eldon-house',
+            name: 'Eldon House',
+            neighborhood: 'Downtown / Harris Park',
+            category: 'Heritage Museum',
+            coords: [42.9844, -81.2558],
+            clues: [
+              'London’s oldest surviving residence sits atop a manicured terraced garden overlooking the river.',
+              'Built in 1834 for the Harris family, its Georgian veranda looks west toward Harris Park.',
+              'Found at 481 Ridout Street North, steps away from Ivey Park and Queens Avenue.'
+            ],
+            fact: 'Donated to the City of London in 1959 by the Harris family, Eldon House preserves nearly all of its original 19th-century furnishings and diaries.'
+          },
+          {
+            id: 'westminster-ponds',
+            name: 'Westminster Ponds',
+            neighborhood: 'Pond Mills / South London',
+            category: 'Environmentally Significant Area',
+            coords: [42.9465, -81.2225],
+            clues: [
+              'Glacial kettle lakes, floating bog boardwalks, and quiet beech-maple woods hide inside south London.',
+              'Birdwatchers explore Saunders, Spettigue, and Tumbleson ponds just south of the hospital campus.',
+              'Lies between Wellington Road South and Pond Mills Road, south of Commissioners Road East.'
+            ],
+            fact: 'Carved by retreating glaciers over 12,000 years ago, Westminster Ponds is the largest Environmentally Significant Area within London’s urban boundary.'
+          },
+          {
+            id: 'boler-mountain',
+            name: 'Byron Village & Boler Mountain',
+            neighborhood: 'Byron / Southwest',
+            category: 'Outdoor Recreation',
+            coords: [42.9453, -81.3358],
+            clues: [
+              'Tree-top ziplines and mountain bike trails in summer give way to floodlit ski runs in winter.',
+              'A glacial moraine ridge rises steeply above a historic village neighbourhood in the southwest.',
+              'Set along Griffith Street just south of Commissioners Road West and west of Boler Road.'
+            ],
+            fact: 'Operating since 1946 as the London Ski Club, Boler Mountain is one of southwestern Ontario’s premier urban ski hills and treetop adventure parks.'
+          },
+          {
+            id: 'london-airport',
+            name: 'London International Airport',
+            neighborhood: 'Airport / East London',
+            category: 'Aviation Hub',
+            coords: [43.0332, -81.1518],
+            clues: [
+              'Intersecting runways on the city’s eastern edge welcome regional jets, flight schools, and airshows.',
+              'Spotters gather near Crumlin Sideroad to watch landings over open agricultural fields.',
+              'Located at the eastern terminus of Oxford Street East near Veterans Memorial Parkway.'
+            ],
+            fact: 'Originally opened in 1940 as RCAF Station London under the British Commonwealth Air Training Plan, YXU now serves southwestern Ontario travellers.'
+          },
+          {
+            id: 'forks-of-the-thames',
+            name: 'Forks of the Thames',
+            neighborhood: 'Downtown Riverfront',
+            category: 'River Confluence & Landmark',
+            coords: [42.9828, -81.2572],
+            clues: [
+              'Two distinct branches of London’s namesake river merge beneath a dramatic riverside fountain.',
+              'Surveyor John Graves Simcoe chose this dramatic water junction in 1793 as a potential capital site.',
+              'Located at the western foot of Dundas Street beside Museum London and Ivey Park.'
+            ],
+            fact: 'Called Deshkan Ziibi (Antler River) by Anishinaabeg peoples, the Forks of the Thames gave London its very first settlement footprint.'
+          },
+          {
+            id: 'banting-house',
+            name: 'Banting House Historic Site',
+            neighborhood: 'SoHo / Woodfield Edge',
+            category: 'National Historic Site',
+            coords: [42.9912, -81.2367],
+            clues: [
+              'An eternal flame burns beside a modest yellow-brick home where a world-changing medical note was jotted down.',
+              'At 2:00 a.m. on October 31, 1920, a young surgeon woke here with the idea that led to insulin.',
+              'Stands on Adelaide Street North just south of Queens Avenue and east of Victoria Park.'
+            ],
+            fact: 'Known worldwide as the Birthplace of Insulin, Dr. Frederick Banting’s former London home and medical office is commemorated by the Flame of Hope.'
+          },
+          {
+            id: 'labatt-park',
+            name: 'Labatt Memorial Park',
+            neighborhood: 'Blackfriars / West Downtown',
+            category: 'Historic Ballpark',
+            coords: [42.9803, -81.2602],
+            clues: [
+              'Green outfield fences sit right beside the river curve, holding a Guinness World Record for sporting longevity.',
+              'Baseball has been played continuously on this diamond since 1877, now home to the London Majors.',
+              'Sits at Wilson Avenue and Riverside Drive just south of the historic Blackfriars Bridge.'
+            ],
+            fact: 'Recognized as the world’s oldest continuously operating baseball grounds, Labatt Park has hosted games on the same riverside field since 1877.'
+          }
+        ];
+
+        // -------------------------------------------------------------------
+        // Pure Game Math & Formatting Helpers (Exposed for Node Unit Testing)
+        // -------------------------------------------------------------------
+        const TOTAL_ROUNDS = 5;
+        const CLUE_MAX_SCORES = [1000, 800, 600];
+        const LONDON_CENTER = [42.9849, -81.2453];
+        const BEST_SCORE_KEY = 'londonguessr_best_score_v1';
+
+        function toRad(deg) {
+          return (deg * Math.PI) / 180;
+        }
+
+        function haversineMeters(coordsA, coordsB) {
+          const R = 6371000;
+          const lat1 = toRad(coordsA[0]);
+          const lat2 = toRad(coordsB[0]);
+          const dLat = toRad(coordsB[0] - coordsA[0]);
+          const dLon = toRad(coordsB[1] - coordsA[1]);
+
+          const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+          const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          return Math.round(R * c);
+        }
+
+        function calculateRoundScore(distanceMeters, cluesRevealed) {
+          const clueIdx = Math.max(1, Math.min(3, cluesRevealed)) - 1;
+          const maxPossible = CLUE_MAX_SCORES[clueIdx];
+          if (distanceMeters <= 150) {
+            return maxPossible;
+          }
+          if (distanceMeters >= 12000) {
+            return 0;
+          }
+          const decayed = maxPossible * Math.exp(-(distanceMeters - 150) / 2800);
+          return Math.max(0, Math.round(decayed));
+        }
+
+        function formatDistance(meters) {
+          if (meters < 1000) {
+            return `${Math.round(meters)} m`;
+          }
+          return `${(meters / 1000).toFixed(2)} km`;
+        }
+
+        function getAccuracyTier(distanceMeters, points, maxPossible) {
+          if (distanceMeters <= 150) {
+            return { label: 'Bullseye', emoji: '🟨', isBullseye: true };
+          }
+          if (points >= maxPossible * 0.75) {
+            return { label: 'Pinpoint', emoji: '🟩', isBullseye: false };
+          }
+          if (points >= maxPossible * 0.4) {
+            return { label: 'On the Trail', emoji: '🟦', isBullseye: false };
+          }
+          return { label: 'Far Field', emoji: '⬜', isBullseye: false };
+        }
+
+        function getRankBadge(totalScore) {
+          if (totalScore >= 4200) {
+            return {
+              title: 'Forest City Legend',
+              subtitle: 'Unmatched mastery of London’s parks, neighbourhoods, and river bends.',
+              tier: 'legend'
+            };
+          }
+          if (totalScore >= 3200) {
+            return {
+              title: 'Downtown Insider',
+              subtitle: 'Sharp local instincts across the Thames Valley.',
+              tier: 'insider'
+            };
+          }
+          if (totalScore >= 2000) {
+            return {
+              title: 'Thames Wanderer',
+              subtitle: 'Solid bearings — a few more strolls along the river will sharpen your aim.',
+              tier: 'wanderer'
+            };
+          }
+          return {
+            title: 'Lost Tourist',
+            subtitle: 'Welcome to London! Keep exploring the Forest City clues.',
+            tier: 'tourist'
+          };
+        }
+
+        function shuffleArray(items, rng = Math.random) {
+          const copy = items.slice();
+          for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1));
+            const tmp = copy[i];
+            copy[i] = copy[j];
+            copy[j] = tmp;
+          }
+          return copy;
+        }
+
+        function buildShareText(results, totalScore, rankTitle) {
+          const lines = results.map((r, idx) => {
+            const tier = getAccuracyTier(r.distanceMeters, r.points, r.maxPossible);
+            return `${tier.emoji} R${idx + 1}: ${r.points} pts (${formatDistance(r.distanceMeters)})`;
+          });
+          return [
+            `LondonGuessr — ${totalScore.toLocaleString()} / 5,000`,
+            `Rank: ${rankTitle}`,
+            ...lines
+          ].join('\n');
+        }
+
+        const exportedLogic = {
+          LOCATIONS,
+          TOTAL_ROUNDS,
+          CLUE_MAX_SCORES,
+          haversineMeters,
+          calculateRoundScore,
+          formatDistance,
+          getAccuracyTier,
+          getRankBadge,
+          shuffleArray,
+          buildShareText
+        };
+
+        if (typeof window !== 'undefined') {
+          window.LondonGuessrLogic = exportedLogic;
+        }
+        if (typeof globalThis !== 'undefined') {
+          globalThis.LondonGuessrLogic = exportedLogic;
+        }
+
+        // Exit early in non-DOM test environments
+        if (typeof document === 'undefined' || typeof window === 'undefined') {
+          return;
+        }
+
+        // -------------------------------------------------------------------
+        // Synthesized Web Audio FX (subtle, zero external files)
+        // -------------------------------------------------------------------
+        let audioCtx = null;
+        let isMuted = false;
+
+        function ensureAudio() {
+          if (isMuted) return null;
+          const AudioCtor = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtor) return null;
+          if (!audioCtx) {
+            audioCtx = new AudioCtor();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          return audioCtx;
+        }
+
+        function playTone(freq, duration, type = 'sine', gainVal = 0.08, delay = 0) {
+          const ctx = ensureAudio();
+          if (!ctx) return;
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        }
+
+        function playPinSound() {
+          playTone(520, 0.09, 'triangle', 0.07);
+        }
+
+        function playClueSound() {
+          playTone(440, 0.1, 'sine', 0.06);
+          playTone(554, 0.12, 'sine', 0.06, 0.06);
+        }
+
+        function playRevealSound(isHighAccuracy) {
+          if (isHighAccuracy) {
+            playTone(523.25, 0.16, 'triangle', 0.09, 0);
+            playTone(659.25, 0.16, 'triangle', 0.09, 0.08);
+            playTone(783.99, 0.28, 'triangle', 0.1, 0.16);
+          } else {
+            playTone(392, 0.15, 'sine', 0.07, 0);
+            playTone(493.88, 0.2, 'sine', 0.07, 0.09);
+          }
+        }
+
+        // -------------------------------------------------------------------
+        // Game State & DOM References
+        // -------------------------------------------------------------------
+        const state = {
+          phase: 'title', // 'title' | 'playing' | 'round_result' | 'gameover'
+          deck: [],
+          roundIndex: 0,
+          cluesRevealed: 1,
+          score: 0,
+          bestScore: 0,
+          guessCoords: null,
+          roundResults: [],
+          labelsVisible: false
+        };
+
+        try {
+          const savedBest = parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10);
+          if (!Number.isNaN(savedBest) && savedBest > 0) {
+            state.bestScore = savedBest;
+          }
+        } catch (_) {
+          // Ignore storage restrictions
+        }
+
+        const els = {
+          body: document.body,
+          hudRound: document.getElementById('hud-round'),
+          hudScore: document.getElementById('hud-score'),
+          hudBest: document.getElementById('hud-best'),
+          muteBtn: document.getElementById('mute-btn'),
+          iconSoundOn: document.getElementById('icon-sound-on'),
+          iconSoundOff: document.getElementById('icon-sound-off'),
+          gamePanel: document.getElementById('game-panel'),
+          panelScroll: document.querySelector('.panel-scroll'),
+          playingView: document.getElementById('playing-view'),
+          resultView: document.getElementById('result-view'),
+          metaRound: document.getElementById('meta-round'),
+          metaCategory: document.getElementById('meta-category'),
+          clueCards: [
+            document.getElementById('clue-card-1'),
+            document.getElementById('clue-card-2'),
+            document.getElementById('clue-card-3')
+          ],
+          clueTexts: [
+            document.getElementById('clue-text-1'),
+            document.getElementById('clue-text-2'),
+            document.getElementById('clue-text-3')
+          ],
+          revealClueBtn: document.getElementById('reveal-clue-btn'),
+          pinStatusText: document.getElementById('pin-status-text'),
+          lockGuessBtn: document.getElementById('lock-guess-btn'),
+          mobileToggleBtn: document.getElementById('mobile-toggle-btn'),
+          mobileToggleResultBtn: document.getElementById('mobile-toggle-result-btn'),
+          resultNeighborhood: document.getElementById('result-neighborhood'),
+          resultCategory: document.getElementById('result-category'),
+          resultLocationName: document.getElementById('result-location-name'),
+          resultBanner: document.getElementById('result-banner'),
+          resultTierLabel: document.getElementById('result-tier-label'),
+          resultDistanceText: document.getElementById('result-distance-text'),
+          resultPointsText: document.getElementById('result-points-text'),
+          resultFactText: document.getElementById('result-fact-text'),
+          toggleLabelsOn: document.getElementById('toggle-labels-on'),
+          toggleLabelsOff: document.getElementById('toggle-labels-off'),
+          nextRoundBtn: document.getElementById('next-round-btn'),
+          titleScreen: document.getElementById('title-screen'),
+          startGameBtn: document.getElementById('start-game-btn'),
+          titleBestWrap: document.getElementById('title-best-wrap'),
+          titleBestScore: document.getElementById('title-best-score'),
+          gameoverScreen: document.getElementById('gameover-screen'),
+          rankEmblem: document.getElementById('rank-emblem'),
+          gameoverHeading: document.getElementById('gameover-heading'),
+          rankSubtitle: document.getElementById('rank-subtitle'),
+          finalScoreVal: document.getElementById('final-score-val'),
+          finalBestLabel: document.getElementById('final-best-label'),
+          finalBestVal: document.getElementById('final-best-val'),
+          summaryBreakdown: document.getElementById('summary-breakdown'),
+          shareFallbackBox: document.getElementById('share-fallback-box'),
+          shareResultsBtn: document.getElementById('share-results-btn'),
+          playAgainBtn: document.getElementById('play-again-btn'),
+          mapNotice: document.getElementById('map-notice'),
+          mapNoticeText: document.getElementById('map-notice-text'),
+          dismissNoticeBtn: document.getElementById('dismiss-notice-btn')
+        };
+
+        // -------------------------------------------------------------------
+        // Leaflet Map Setup & Layer Management
+        // -------------------------------------------------------------------
+        let map = null;
+        let noLabelsLayer = null;
+        let labeledLayer = null;
+        let guessMarker = null;
+        let targetMarker = null;
+        let connectorLine = null;
+        let tileErrorCount = 0;
+
+        function createGuessIcon() {
+          return window.L.divIcon({
+            className: 'lg-pin-wrapper',
+            iconSize: [34, 42],
+            iconAnchor: [17, 42],
+            html: `
+              <svg class="lg-guess-pin" viewBox="0 0 34 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M17 2C8.72 2 2 8.72 2 17c0 10.1 13.08 21.85 14.37 22.98a.95.95 0 0 0 1.26 0C18.92 38.85 32 27.1 32 17c0-8.28-6.72-15-15-15Z" fill="#10B981" stroke="#06281D" stroke-width="2.5"/>
+                <circle cx="17" cy="17" r="6" fill="#F2F6F4"/>
+              </svg>
+            `
+          });
+        }
+
+        function createTargetIcon() {
+          return window.L.divIcon({
+            className: 'lg-pin-wrapper',
+            iconSize: [38, 46],
+            iconAnchor: [19, 46],
+            html: `
+              <svg class="lg-target-pin" viewBox="0 0 38 46" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M19 2C9.61 2 2 9.61 2 19c0 11.2 14.95 24.12 16.33 25.3a1.02 1.02 0 0 0 1.34 0C21.05 43.12 36 30.2 36 19c0-9.39-7.61-17-17-17Z" fill="#F59E0B" stroke="#2D1902" stroke-width="2.5"/>
+                <path d="M19 11.2l2.1 4.25 4.7.68-3.4 3.31.8 4.68-4.2-2.21-4.2 2.21.8-4.68-3.4-3.31 4.7-.68L19 11.2Z" fill="#1F1202"/>
+              </svg>
+            `
+          });
+        }
+
+        function initMap() {
+          if (!window.L) {
+            els.mapNoticeText.textContent = 'Interactive map library failed to load. Please check your connection and reload.';
+            els.mapNotice.classList.remove('hidden');
+            return;
+          }
+
+          const londonBounds = window.L.latLngBounds(
+            [42.86, -81.44],
+            [43.12, -81.04]
+          );
+
+          map = window.L.map('map', {
+            center: LONDON_CENTER,
+            zoom: 12,
+            minZoom: 11,
+            maxZoom: 17,
+            maxBounds: londonBounds,
+            maxBoundsViscosity: 0.88,
+            zoomControl: false
+          });
+
+          window.L.control.zoom({ position: 'topright' }).addTo(map);
+
+          noLabelsLayer = window.L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+            {
+              attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
+              maxZoom: 16
+            }
+          );
+
+          labeledLayer = window.L.tileLayer(
+            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            {
+              attribution: '&copy; OpenStreetMap contributors',
+              maxZoom: 19
+            }
+          );
+
+          const handleTileError = () => {
+            tileErrorCount += 1;
+            if (tileErrorCount === 4) {
+              els.mapNotice.classList.remove('hidden');
+            }
+          };
+
+          noLabelsLayer.on('tileerror', handleTileError);
+          labeledLayer.on('tileerror', handleTileError);
+
+          noLabelsLayer.addTo(map);
+
+          map.on('click', (ev) => {
+            if (state.phase !== 'playing') return;
+            placeGuessPin([ev.latlng.lat, ev.latlng.lng]);
+          });
+        }
+
+        function setBasemapLabeled(showLabels) {
+          state.labelsVisible = showLabels;
+          if (!map) return;
+
+          if (showLabels) {
+            if (map.hasLayer(noLabelsLayer)) map.removeLayer(noLabelsLayer);
+            if (!map.hasLayer(labeledLayer)) labeledLayer.addTo(map);
+          } else {
+            if (map.hasLayer(labeledLayer)) map.removeLayer(labeledLayer);
+            if (!map.hasLayer(noLabelsLayer)) noLabelsLayer.addTo(map);
+          }
+
+          els.toggleLabelsOn.classList.toggle('active', showLabels);
+          els.toggleLabelsOff.classList.toggle('active', !showLabels);
+        }
+
+        function clearMapRoundLayers() {
+          if (!map) return;
+          if (guessMarker) {
+            map.removeLayer(guessMarker);
+            guessMarker = null;
+          }
+          if (targetMarker) {
+            map.removeLayer(targetMarker);
+            targetMarker = null;
+          }
+          if (connectorLine) {
+            map.removeLayer(connectorLine);
+            connectorLine = null;
+          }
+        }
+
+        function placeGuessPin(coords) {
+          state.guessCoords = coords;
+          playPinSound();
+
+          if (map) {
+            if (guessMarker) {
+              guessMarker.setLatLng(coords);
+            } else {
+              guessMarker = window.L.marker(coords, {
+                icon: createGuessIcon(),
+                keyboard: false
+              }).addTo(map);
+            }
+          }
+
+          els.pinStatusText.innerHTML = '<span><strong>Pin placed</strong> · Click map to adjust</span>';
+          els.lockGuessBtn.disabled = false;
+        }
+
+        // -------------------------------------------------------------------
+        // UI Rendering & Transitions
+        // -------------------------------------------------------------------
+        function setPhase(nextPhase) {
+          state.phase = nextPhase;
+          els.body.dataset.state = nextPhase;
+
+          els.titleScreen.classList.toggle('hidden', nextPhase !== 'title');
+          els.gameoverScreen.classList.toggle('hidden', nextPhase !== 'gameover');
+          els.playingView.classList.toggle('hidden', nextPhase !== 'playing');
+          els.resultView.classList.toggle('hidden', nextPhase !== 'round_result');
+        }
+
+        function updateHud() {
+          els.hudRound.textContent = `${Math.min(state.roundIndex + 1, TOTAL_ROUNDS)}/${TOTAL_ROUNDS}`;
+          els.hudScore.textContent = state.score.toLocaleString();
+          els.hudBest.textContent = state.bestScore.toLocaleString();
+
+          if (state.bestScore > 0) {
+            els.titleBestWrap.classList.remove('hidden');
+            els.titleBestScore.textContent = state.bestScore.toLocaleString();
+          } else {
+            els.titleBestWrap.classList.add('hidden');
+          }
+        }
+
+        function renderClues() {
+          const loc = state.deck[state.roundIndex];
+          if (!loc) return;
+
+          els.metaRound.textContent = `Round ${state.roundIndex + 1} of ${TOTAL_ROUNDS}`;
+          els.metaCategory.textContent = loc.category;
+
+          for (let i = 0; i < 3; i++) {
+            const card = els.clueCards[i];
+            const textEl = els.clueTexts[i];
+            const unlocked = i < state.cluesRevealed;
+            card.classList.toggle('locked', !unlocked);
+            card.classList.toggle('revealed', unlocked);
+            if (unlocked) {
+              textEl.textContent = loc.clues[i];
+            } else {
+              textEl.textContent =
+                i === 1
+                  ? 'Locked — reveal for a clearer hint'
+                  : 'Locked — reveal for the sharpest hint';
+            }
+          }
+
+          if (state.cluesRevealed >= 3) {
+            els.revealClueBtn.classList.add('hidden');
+          } else {
+            els.revealClueBtn.classList.remove('hidden');
+            const nextNum = state.cluesRevealed + 1;
+            const nextCap = CLUE_MAX_SCORES[nextNum - 1];
+            els.revealClueBtn.textContent = `Reveal Clue ${nextNum} (Max ${nextCap} pts)`;
+          }
+        }
+
+        function startNewGame() {
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
+          clearMapRoundLayers();
+          state.deck = shuffleArray(LOCATIONS).slice(0, TOTAL_ROUNDS);
+          state.roundIndex = 0;
+          state.score = 0;
+          state.roundResults = [];
+          startRound();
+        }
+
+        function startRound() {
+          clearMapRoundLayers();
+          state.cluesRevealed = 1;
+          state.guessCoords = null;
+          setBasemapLabeled(false);
+
+          els.gamePanel.classList.remove('mobile-collapsed');
+          if (els.panelScroll) els.panelScroll.scrollTop = 0;
+          els.mobileToggleBtn.textContent = 'Hide Clues';
+          els.mobileToggleBtn.setAttribute('aria-expanded', 'true');
+          els.pinStatusText.innerHTML = '<span>Click the map to place your guess pin.</span>';
+          els.lockGuessBtn.disabled = true;
+
+          if (map) {
+            map.setView(LONDON_CENTER, 12, { animate: true });
+          }
+
+          setPhase('playing');
+          updateHud();
+          renderClues();
+        }
+
+        function revealNextClue() {
+          if (state.phase !== 'playing' || state.cluesRevealed >= 3) return;
+          state.cluesRevealed += 1;
+          playClueSound();
+          renderClues();
+        }
+
+        function lockInGuess() {
+          if (state.phase !== 'playing' || !state.guessCoords) return;
+
+          const loc = state.deck[state.roundIndex];
+          const distanceMeters = haversineMeters(state.guessCoords, loc.coords);
+          const maxPossible = CLUE_MAX_SCORES[state.cluesRevealed - 1];
+          const points = calculateRoundScore(distanceMeters, state.cluesRevealed);
+          const tier = getAccuracyTier(distanceMeters, points, maxPossible);
+
+          state.score += points;
+          state.roundResults.push({
+            location: loc,
+            guessCoords: state.guessCoords,
+            distanceMeters,
+            points,
+            maxPossible,
+            cluesRevealed: state.cluesRevealed
+          });
+
+          if (state.score > state.bestScore) {
+            state.bestScore = state.score;
+            try {
+              localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore));
+            } catch (_) {
+              // Ignore storage failures
+            }
+          }
+
+          setBasemapLabeled(true);
+
+          if (map) {
+            targetMarker = window.L.marker(loc.coords, {
+              icon: createTargetIcon(),
+              keyboard: false
+            }).addTo(map);
+
+            connectorLine = window.L.polyline([state.guessCoords, loc.coords], {
+              color: tier.isBullseye ? '#F59E0B' : '#10B981',
+              weight: 3,
+              dashArray: '8 8',
+              opacity: 0.9
+            }).addTo(map);
+
+            const bounds = window.L.latLngBounds([state.guessCoords, loc.coords]);
+            const isMobile = window.innerWidth <= 768;
+            map.fitBounds(bounds, {
+              paddingTopLeft: isMobile ? [40, 80] : [430, 90],
+              paddingBottomRight: isMobile ? [40, 290] : [60, 60],
+              maxZoom: 15,
+              animate: true
+            });
+          }
+
+          els.resultNeighborhood.textContent = loc.neighborhood;
+          els.resultCategory.textContent = loc.category;
+          els.resultLocationName.textContent = loc.name;
+          els.resultTierLabel.textContent = tier.label;
+          els.resultDistanceText.textContent = `${formatDistance(distanceMeters)} away`;
+          els.resultPointsText.textContent = `+${points.toLocaleString()} pts`;
+          els.resultFactText.textContent = loc.fact;
+          els.resultBanner.classList.toggle('bullseye', tier.isBullseye);
+          els.nextRoundBtn.textContent =
+            state.roundIndex >= TOTAL_ROUNDS - 1 ? 'View Final Results' : 'Next Round';
+
+          els.gamePanel.classList.remove('mobile-collapsed');
+          if (els.panelScroll) els.panelScroll.scrollTop = 0;
+          els.mobileToggleResultBtn.textContent = 'Hide Card';
+          els.mobileToggleResultBtn.setAttribute('aria-expanded', 'true');
+
+          playRevealSound(tier.isBullseye || points >= maxPossible * 0.75);
+          setPhase('round_result');
+          updateHud();
+        }
+
+        function advanceFromResult() {
+          if (state.phase !== 'round_result') return;
+          if (state.roundIndex >= TOTAL_ROUNDS - 1) {
+            showGameOver();
+          } else {
+            state.roundIndex += 1;
+            startRound();
+          }
+        }
+
+        function renderRankSvg(tier) {
+          if (tier === 'legend') {
+            return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`;
+          }
+          if (tier === 'insider') {
+            return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`;
+          }
+          return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#A3B8AE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`;
+        }
+
+        function showGameOver() {
+          const rank = getRankBadge(state.score);
+          els.rankEmblem.innerHTML = renderRankSvg(rank.tier);
+          els.gameoverHeading.textContent = rank.title;
+          els.rankSubtitle.textContent = rank.subtitle;
+          els.finalScoreVal.textContent = `${state.score.toLocaleString()} / 5,000`;
+          els.finalBestVal.textContent = state.bestScore.toLocaleString();
+          els.finalBestLabel.textContent =
+            state.score > 0 && state.score === state.bestScore ? 'New Personal Best' : 'Personal Best';
+
+          els.summaryBreakdown.innerHTML = '';
+          state.roundResults.forEach((res, idx) => {
+            const tier = getAccuracyTier(res.distanceMeters, res.points, res.maxPossible);
+            const row = document.createElement('div');
+            row.className = 'breakdown-row';
+            row.innerHTML = `
+              <div class="breakdown-name">
+                <span aria-hidden="true">${tier.emoji}</span>
+                <span class="truncate">${idx + 1}. ${res.location.name}</span>
+              </div>
+              <div class="breakdown-metrics">
+                <span>${formatDistance(res.distanceMeters)}</span>
+                <span class="breakdown-pts">+${res.points}</span>
+              </div>
+            `;
+            els.summaryBreakdown.appendChild(row);
+          });
+
+          els.shareResultsBtn.textContent = 'Copy Shareable Results';
+          els.shareFallbackBox.classList.add('hidden');
+          els.shareFallbackBox.value = '';
+          setPhase('gameover');
+          updateHud();
+        }
+
+        async function copyShareableResults() {
+          const rank = getRankBadge(state.score);
+          const text = buildShareText(state.roundResults, state.score, rank.title);
+          let copied = false;
+
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(text);
+              copied = true;
+            }
+          } catch (_) {
+            copied = false;
+          }
+
+          if (!copied) {
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = text;
+              ta.setAttribute('readonly', '');
+              ta.style.position = 'fixed';
+              ta.style.left = '-9999px';
+              document.body.appendChild(ta);
+              ta.select();
+              copied = document.execCommand('copy');
+              document.body.removeChild(ta);
+            } catch (_) {
+              copied = false;
+            }
+          }
+
+          if (copied) {
+            els.shareResultsBtn.textContent = 'Copied to Clipboard';
+            setTimeout(() => {
+              els.shareResultsBtn.textContent = 'Copy Shareable Results';
+            }, 2200);
+          } else {
+            els.shareFallbackBox.value = text;
+            els.shareFallbackBox.classList.remove('hidden');
+            els.shareFallbackBox.focus();
+            els.shareFallbackBox.select();
+            els.shareResultsBtn.textContent = 'Selected Below (Ctrl+C)';
+          }
+        }
+
+        function toggleMobilePanel(btn) {
+          const collapsed = els.gamePanel.classList.toggle('mobile-collapsed');
+          btn.setAttribute('aria-expanded', String(!collapsed));
+          btn.textContent = collapsed ? 'Show Clues' : 'Hide Clues';
+        }
+
+        // -------------------------------------------------------------------
+        // Event Listeners & Boot
+        // -------------------------------------------------------------------
+        els.startGameBtn.addEventListener('click', startNewGame);
+        els.playAgainBtn.addEventListener('click', startNewGame);
+        els.revealClueBtn.addEventListener('click', revealNextClue);
+        els.lockGuessBtn.addEventListener('click', lockInGuess);
+        els.nextRoundBtn.addEventListener('click', advanceFromResult);
+        els.shareResultsBtn.addEventListener('click', copyShareableResults);
+
+        els.toggleLabelsOn.addEventListener('click', () => setBasemapLabeled(true));
+        els.toggleLabelsOff.addEventListener('click', () => setBasemapLabeled(false));
+
+        els.mobileToggleBtn.addEventListener('click', () => toggleMobilePanel(els.mobileToggleBtn));
+        els.mobileToggleResultBtn.addEventListener('click', () => {
+          const collapsed = els.gamePanel.classList.toggle('mobile-collapsed');
+          els.mobileToggleResultBtn.setAttribute('aria-expanded', String(!collapsed));
+          els.mobileToggleResultBtn.textContent = collapsed ? 'Show Card' : 'Hide Card';
+        });
+
+        els.muteBtn.addEventListener('click', () => {
+          isMuted = !isMuted;
+          els.iconSoundOn.classList.toggle('hidden', isMuted);
+          els.iconSoundOff.classList.toggle('hidden', !isMuted);
+          els.muteBtn.setAttribute('aria-label', isMuted ? 'Unmute sound effects' : 'Mute sound effects');
+        });
+
+        els.dismissNoticeBtn.addEventListener('click', () => {
+          els.mapNotice.classList.add('hidden');
+        });
+
+        window.addEventListener('keydown', (e) => {
+          if (state.phase === 'title' && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            startNewGame();
+          } else if (state.phase === 'playing') {
+            if (e.key === 'Enter' && state.guessCoords) {
+              e.preventDefault();
+              lockInGuess();
+            } else if ((e.key === 'c' || e.key === 'C') && state.cluesRevealed < 3) {
+              revealNextClue();
+            }
+          } else if (state.phase === 'round_result' && e.key === 'Enter') {
+            e.preventDefault();
+            advanceFromResult();
+          }
+        });
+
+        initMap();
+        updateHud();
+
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('autostart') === '1') {
+          startNewGame();
+        } else {
+          setPhase('title');
+        }
+      })();
+    </script>
+  </body>
+</html>
